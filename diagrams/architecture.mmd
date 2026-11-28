@@ -1,25 +1,38 @@
-%% PawPal+ applied AI system: data flow (draft, written before implementation)
+%% PawPal+ applied AI system: data flow, matching the code.
 flowchart TD
-    owner([Pet owner]) -->|plain-text description| app[Streamlit app<br/>app.py]
-    owner -->|manual form entry| app
+    owner([Pet owner])
 
-    app -->|description| llm["LLM parser<br/>Gemini, temperature 0"]
-    llm -->|JSON tasks| guard{"Guardrail<br/>Task validation +<br/>detect_conflicts()"}
+    subgraph ai["Agentic loop - ai_parser.py"]
+        draft["LLM drafts tasks<br/>Gemini, temperature 0"]
+        guard{"Guardrail<br/>app rules +<br/>detect_conflicts()"}
+        fix["LLM fixes the task<br/>one retry"]
+        drop[Drop with a reason]
+    end
 
-    guard -->|valid| sched[Scheduler<br/>pawpal_system.py]
-    guard -->|"invalid, 1st failure:<br/>error message"| llm
-    guard -->|"invalid after retry"| drop[Drop task<br/>show warning]
+    review{{"Human check<br/>owner approves the draft"}}
+    sched["Scheduler<br/>pawpal_system.py"]
+    plan([Daily plan in app.py])
 
-    app -->|manual tasks| sched
-    sched -->|daily plan + explanation| app
-    app -->|plan, warnings| owner
+    tests["Testing<br/>pytest + evaluate.py"]
+    log[(pawpal.log)]
 
-    eval[Evaluation script<br/>predefined descriptions] -->|description| llm
-    guard -->|final tasks| eval
-    eval --> summary[Pass/fail summary]
+    owner -->|plain-text description| draft
+    owner -->|manual form| sched
+    draft -->|JSON tasks| guard
+    guard -->|fails| fix
+    fix -->|corrected task| guard
+    guard -->|fails again| drop
+    guard -->|passes| review
+    drop -->|warning| review
+    review -->|approve| sched
+    sched --> plan
 
-    tests[pytest suite] -.->|checks| sched
+    tests -.->|checks| ai
+    ai -.->|calls, retries, drops| log
 
-    llm -.-> log[(Log file)]
-    guard -.-> log
-    drop -.-> log
+    classDef human fill:#fde68a,stroke:#b45309,color:#1f2937
+    classDef testing fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
+    classDef llm fill:#ddd6fe,stroke:#6d28d9,color:#1f2937
+    class owner,review human
+    class tests testing
+    class draft,fix llm
