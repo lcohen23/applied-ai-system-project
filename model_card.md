@@ -45,6 +45,10 @@
 
 I structured the approach myself. I broke the project into small steps, set the scope and made the design decisions, then used Claude Code as a coding assistant to implement each step. I reviewed and committed every step myself.
 
+- **Design:** for each open decision, such as where validation lives, how to handle conflicts and whether the owner approves drafts, Claude laid out the options and trade-offs, and I chose.
+- **Prompting:** Claude drafted the Gemini prompts: the draft prompt with allowed values and defaults, and the fix prompt that sends the error back. I reviewed them, and we revised the fix prompt after live testing.
+- **Debugging:** Claude ran the app and evaluation against the live API and read `pawpal.log` to trace failures, such as a medication moved to an overlapping 08:05 and the free tier's 503 errors.
+
 - **Suggestion I accepted:** after a live test dropped a medication task, Claude suggested listing the time ranges already taken in the retry prompt, not just the conflict message. I accepted it because the log showed the exact cause: the LLM couldn't see that Breakfast ran until 08:10. The same input was fixed on the next run.
 - **Suggestion I did not accept as written:** Claude's first final architecture diagram had 15 nodes, including every file, test link and log path. It was accurate but hard to read at a glance, which is what the course guidance asked for. I had it cut to 10 nodes and moved the detail into the README's architecture walkthrough.
 

@@ -1,0 +1,142 @@
+PawPal+ AI agent traces
+=======================
+
+Two live runs of demo.py against gemini-3.5-flash-lite (temperature 0) on 2026-11-28.
+For each run: the command, its terminal output, then every line it wrote to pawpal.log,
+copied unedited. pawpal.log itself is git-ignored because it grows with every run.
+
+----------------------------------------------------------------------------------------
+Run 1: time conflict resolved on retry
+----------------------------------------------------------------------------------------
+
+$ python demo.py "Biscuit is my 4 year old dog. Walk him for 30 minutes at 8am, and he gets his joint medication at 8am too."
+Input:
+  Biscuit is my 4 year old dog. Walk him for 30 minutes at 8am, and he gets his joint medication at 8am too.
+
+AI draft after the guardrail:
+  New pet: Biscuit (dog, age 4)
+  Task: Walk for Biscuit, walk, 30 min, medium, daily, 08:00
+  Task: Joint medication for Biscuit, meds, 5 min, high, daily, 08:30
+  Fixed 'Joint medication' for Biscuit after one retry. First problem: Time conflict: Joint medication (Biscuit) at 08:00 overlaps Walk (Biscuit) at 08:00
+
+Add these to the schedule? [y/n]: y
+
+Daily plan (60 minutes available, starting 08:00):
+  08:00 - Walk for Biscuit (30 min): medium priority, at its preferred time
+  08:30 - Joint medication for Biscuit (5 min): high priority, at its preferred time
+
+pawpal.log:
+2026-11-28 07:16:36,306 INFO LLM call: 1123-character prompt
+2026-11-28 07:16:37,341 INFO LLM reply: {
+  "pets": [
+    {
+      "name": "Biscuit",
+      "species": "dog",
+      "age": 4
+    }
+  ],
+  "tasks": [
+    {
+      "pet_name": "Biscuit",
+      "title": "Walk",
+      "category": "walk",
+      "duration_minutes": 30,
+      "priority": "medium",
+      "frequency": "daily",
+      "preferred_time": "08:00"
+    },
+    {
+      "pet_name": "Biscuit",
+      "title": "Joint medication",
+      "category": "meds",
+      "duration_minutes": 5,
+      "priority": "high",
+      "frequency": "daily",
+      "preferred_time": "08:00"
+    }
+  ]
+}
+2026-11-28 07:16:37,341 INFO Draft has 1 pet(s) and 2 task(s)
+2026-11-28 07:16:37,341 WARNING Guardrail rejected 'Joint medication' for Biscuit: Time conflict: Joint medication (Biscuit) at 08:00 overlaps Walk (Biscuit) at 08:00
+2026-11-28 07:16:37,341 INFO Retrying 'Joint medication' for Biscuit with the error sent back to the LLM
+2026-11-28 07:16:37,341 INFO LLM call: 1185-character prompt
+2026-11-28 07:16:37,888 INFO LLM reply: {
+  "pet_name": "Biscuit",
+  "title": "Joint medication",
+  "category": "meds",
+  "duration_minutes": 5,
+  "priority": "high",
+  "frequency": "daily",
+  "preferred_time": "08:30"
+}
+2026-11-28 07:16:37,888 INFO Fixed 'Joint medication' for Biscuit after one retry. First problem: Time conflict: Joint medication (Biscuit) at 08:00 overlaps Walk (Biscuit) at 08:00
+2026-11-28 07:16:37,888 INFO Guardrail result: 2 accepted, 1 fixed, 0 dropped
+2026-11-28 07:16:37,889 INFO Owner approved the draft: 1 pet(s), 2 task(s)
+
+----------------------------------------------------------------------------------------
+Run 2: invalid duration fixed, then skipped for time
+----------------------------------------------------------------------------------------
+
+$ python demo.py "Feed Biscuit, my 4 year old dog, breakfast at 7am and take him on a 6 hour hike at 25:00." --minutes 90
+Input:
+  Feed Biscuit, my 4 year old dog, breakfast at 7am and take him on a 6 hour hike at 25:00.
+
+AI draft after the guardrail:
+  New pet: Biscuit (dog, age 4)
+  Task: Breakfast for Biscuit, feeding, 15 min, high, daily, 07:00
+  Task: Hike for Biscuit, walk, 240 min, medium, daily, 07:15
+  Fixed 'Hike' for Biscuit after one retry. First problem: duration_minutes must be 1 to 240, got 360
+
+Add these to the schedule? [y/n]: y
+
+Daily plan (90 minutes available, starting 08:00):
+  07:00 - Breakfast for Biscuit (15 min): high priority, at its preferred time
+  Skipped Hike for Biscuit (240 min): only 75 min left
+
+pawpal.log:
+2026-11-28 07:16:44,561 INFO LLM call: 1106-character prompt
+2026-11-28 07:16:45,503 INFO LLM reply: {
+  "pets": [
+    {
+      "name": "Biscuit",
+      "species": "dog",
+      "age": 4
+    }
+  ],
+  "tasks": [
+    {
+      "pet_name": "Biscuit",
+      "title": "Breakfast",
+      "category": "feeding",
+      "duration_minutes": 15,
+      "priority": "high",
+      "frequency": "daily",
+      "preferred_time": "07:00"
+    },
+    {
+      "pet_name": "Biscuit",
+      "title": "Hike",
+      "category": "walk",
+      "duration_minutes": 360,
+      "priority": "medium",
+      "frequency": "daily",
+      "preferred_time": ""
+    }
+  ]
+}
+2026-11-28 07:16:45,503 INFO Draft has 1 pet(s) and 2 task(s)
+2026-11-28 07:16:45,503 WARNING Guardrail rejected 'Hike' for Biscuit: duration_minutes must be 1 to 240, got 360
+2026-11-28 07:16:45,503 INFO Retrying 'Hike' for Biscuit with the error sent back to the LLM
+2026-11-28 07:16:45,503 INFO LLM call: 1119-character prompt
+2026-11-28 07:16:46,115 INFO LLM reply: {
+  "pet_name": "Biscuit",
+  "title": "Hike",
+  "category": "walk",
+  "duration_minutes": 240,
+  "priority": "medium",
+  "frequency": "daily",
+  "preferred_time": "07:15"
+}
+2026-11-28 07:16:46,115 INFO Fixed 'Hike' for Biscuit after one retry. First problem: duration_minutes must be 1 to 240, got 360
+2026-11-28 07:16:46,115 INFO Guardrail result: 2 accepted, 1 fixed, 0 dropped
+2026-11-28 07:16:46,116 INFO Owner approved the draft: 1 pet(s), 2 task(s)

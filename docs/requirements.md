@@ -2,7 +2,7 @@
 
 Each project requirement, with a testable acceptance criterion, the evidence that checks it, and its status. The criteria were agreed step by step during the build and written down here at the end. Status was checked against the repo on 2026-11-28.
 
-**Status:** 44 Pass, 2 Caveat, 3 Open (49 requirements)
+**Status:** 48 Pass, 2 Caveat, 3 Open (53 requirements, plus 2 stretch features not attempted)
 
 - **Pass:** the criterion is met and the evidence shows it.
 - **Caveat:** met, with a known limit.
@@ -25,6 +25,7 @@ Each project requirement, with a testable acceptance criterion, the evidence tha
 |---|---|---|---|
 | Diagram shows components and data flow | Input, process and output are all shown | [architecture.mmd](../diagrams/architecture.mmd): owner, then the agentic loop, then the Scheduler, then the daily plan | Pass |
 | Diagram shows where humans or testing check AI output | Human review and testing appear as nodes | "Human check" node; "Testing: pytest + evaluate.py" node | Pass |
+| Diagram matches the implementation | Every entry point and step in the diagram exists in the code | Nodes name `app.py`, `demo.py`, `ai_parser.py` and `pawpal_system.py` | Pass |
 | Mermaid source, not only an image | A `.mmd` file is tracked in `diagrams/` | `diagrams/architecture.mmd`, with the PNG export in `assets/` | Pass |
 
 ## Documentation (README)
@@ -56,6 +57,7 @@ Each project requirement, with a testable acceptance criterion, the evidence tha
 | Limitations and biases | Specific, with evidence | [model_card.md](../model_card.md) **Limitations and biases** | Pass |
 | Misuse and prevention | Each risk is paired with what prevents it | **Misuse and prevention** | Pass |
 | Testing surprises | Real findings from this build | **What surprised me in testing** | Pass |
+| How AI was used in development | Prompting, debugging and design are each described with an example | **AI collaboration** bullets | Pass |
 | AI collaboration | One accepted and one rejected suggestion, each with a reason | **AI collaboration** | Pass |
 
 ## Project-specific requirements
@@ -83,6 +85,15 @@ Each project requirement, with a testable acceptance criterion, the evidence tha
 | README evidence: AI feature behavior | The agentic fix step is visible in the output | Runs 2 and 3 show "Fixed ... after one retry" | Pass |
 | README evidence: reliability and guardrail results | Test, evaluation and guardrail outcomes are shown | README **Testing summary**; [eval_results.md](eval_results.md); [guardrail_examples.md](guardrail_examples.md) | Pass |
 | README evidence: clear outputs for each case | Every input has its output directly below it | README **Sample interactions** | Pass |
+
+## Stretch features (bonus)
+
+| Requirement | Acceptance criterion | Evidence | Status |
+|---|---|---|---|
+| Test harness or evaluation script | Runs on several predefined inputs and prints a pass/fail summary | `evaluate.py`: 7 cases, **Summary** section | Pass |
+| Agentic workflow enhancement | A decision chain runs, and its intermediate traces are saved in `ai_interactions.md` or a committed log linked from it | Draft, check, fix or drop, approve; traces in [ai_interactions.md](../ai_interactions.md), linked to [agent_trace.txt](agent_trace.txt) | Pass |
+| RAG enhancement | Not attempted | None | Not attempted |
+| Fine-tuning or specialization | Not attempted | None | Not attempted |
 
 ## Submission
 

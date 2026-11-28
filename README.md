@@ -24,12 +24,14 @@ This project extends **PawPal+**, my CodePath AI110 Module 2 project. PawPal+ is
 
 Source: [diagrams/architecture.mmd](diagrams/architecture.mmd)
 
-1. **Input.** The owner types a description in `app.py`, or uses the original manual form.
+1. **Input.** The owner types a description in `app.py` or passes one to `demo.py`. The app also keeps the original manual form.
 2. **LLM draft** (`ai_parser.py`). Gemini (`gemini-3.5-flash-lite`, temperature 0, JSON mode) returns pets and tasks. The prompt lists the allowed values and treats the description as data only.
 3. **Guardrail.** `build_task()` applies the manual form's rules: known pet, category, a duration of 1 to 240 minutes, priority, frequency and HH:MM time. `find_conflicts()` runs each timed task through a small trial `Scheduler` and its `detect_conflicts()`.
 4. **Fix or drop.** A failed task goes back to the LLM once, with the error and the time ranges already taken. If the retry fails, the task is dropped with a reason.
-5. **Human check.** The owner reviews the draft and approves or discards it.
+5. **Human check.** The owner reviews the draft and approves or discards it, with a button in the app or a `y/n` prompt in `demo.py`.
 6. **Output.** Approved tasks join the owner's data, and the original `Scheduler` builds the daily plan.
+
+Each step is logged to `pawpal.log`. A saved trace of real runs is in [ai_interactions.md](ai_interactions.md).
 
 Testing sits around the loop. `pytest` checks it offline with a fake LLM, and `evaluate.py` checks it live against Gemini.
 
@@ -215,9 +217,10 @@ evaluate.py             Live evaluation with a pass/fail summary
 demo.py                 End-to-end command-line run: describe, approve, schedule
 main.py                 Original Module 2 terminal demo
 tests/                  test_pawpal.py (original 49) and test_ai_parser.py (30, offline)
-docs/                   eval_results.md, guardrail_examples.md, requirements.md
+docs/                   eval_results.md, guardrail_examples.md, requirements.md, agent_trace.txt
 diagrams/               architecture.mmd, plus the original UML (uml.mmd, uml_final.mmd)
 assets/                 architecture.png
 model_card.md           Limitations, misuse, testing surprises, AI collaboration
+ai_interactions.md      Agent decision chain with traces from live runs
 reflection.md           Original Module 2 reflection
 ```

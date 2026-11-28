@@ -11,13 +11,13 @@ flowchart TD
 
     review{{"Human check<br/>owner approves the draft"}}
     sched["Scheduler<br/>pawpal_system.py"]
-    plan([Daily plan in app.py])
+    plan(["Daily plan<br/>app.py or demo.py"])
 
     tests["Testing<br/>pytest + evaluate.py"]
     log[(pawpal.log)]
 
-    owner -->|plain-text description| draft
-    owner -->|manual form| sched
+    owner -->|"description in app.py or demo.py"| draft
+    owner -->|manual form in app.py| sched
     draft -->|JSON tasks| guard
     guard -->|fails| fix
     fix -->|corrected task| guard
