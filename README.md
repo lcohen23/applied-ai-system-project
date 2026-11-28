@@ -13,6 +13,7 @@ This project extends **PawPal+**, my CodePath AI110 Module 2 project. PawPal+ is
 - **Natural-language task entry.** Describe pets and tasks in plain text. Gemini returns structured JSON pets and tasks, and new pets are created automatically.
 - **Agentic draft, check and fix loop.** Each drafted task must pass the same rules as the manual form and the Scheduler's `detect_conflicts()`. A failure is sent back to the LLM with the exact error for one retry. If it still fails, it is dropped with a reason.
 - **Human review.** The owner sees the checked draft, including what was fixed or dropped, and clicks to add it. Nothing is scheduled until then.
+- **Command-line demo.** `demo.py` runs the full flow from a description to a daily plan, asking for approval in between.
 - **Evaluation script.** `evaluate.py` runs 7 fixed owner descriptions through the same loop and prints a pass/fail table.
 - **Logging.** LLM calls, replies, rejections, retries, drops and owner approvals are written to `pawpal.log`.
 - **Safe fallback.** Without an API key, the AI section is hidden and manual entry works as before.
@@ -58,6 +59,7 @@ Open `.env` and replace `your-api-key-here` with your key. `.env` is git-ignored
 | Command | What it does | Needs a key |
 |---------|--------------|:-----------:|
 | `streamlit run app.py` | Opens the app. Use **Describe your pets (AI)** or the manual form, then **Generate schedule**. | Only for AI entry |
+| `python demo.py "<description>"` | Runs the whole flow in the terminal: AI draft, guardrail, your approval, then the daily plan. Add `--minutes N` to set the time available (default 60). | Yes |
 | `python evaluate.py` | Runs the 7 live evaluation cases and prints a pass/fail report. Add `--save` to write it to `docs/eval_results.md`. | Yes |
 | `python -m pytest` | Runs all 79 tests offline. | No |
 | `python main.py` | Runs the original Module 2 terminal demo. | No |
@@ -66,45 +68,69 @@ Each run that uses the AI appends to `pawpal.log` in the project folder.
 
 ## Sample interactions
 
-These are real outputs from `python evaluate.py`. The app's review panel shows the same tasks and notes before the owner approves them. Full results are in [docs/eval_results.md](docs/eval_results.md).
+Three real end-to-end runs of `demo.py`. Each shows the input, the AI draft after the guardrail, the owner's approval, and the daily plan the Scheduler builds. The app shows the same draft in its review panel before the owner clicks **Add to my pets and tasks**.
 
-**1. Defaults filled in and an unlisted species mapped**
+**1. New pets and defaults filled in.** "Rabbit" isn't a listed species, so Luna becomes `other`, and the flexible cage cleaning fills the first free slot.
 
 ```
+$ python demo.py "Mochi is a 3 year old cat who needs her thyroid pill every morning at 9. Luna is my rabbit and her cage needs cleaning once a week."
 Input:
-  Mochi is a 3 year old cat who needs her thyroid pill every morning at 9.
-  Luna is my rabbit and her cage needs cleaning once a week.
+  Mochi is a 3 year old cat who needs her thyroid pill every morning at 9. Luna is my rabbit and her cage needs cleaning once a week.
 
-AI output after the guardrail:
+AI draft after the guardrail:
   New pet: Mochi (cat, age 3)
   New pet: Luna (other, age 0)
   Task: Thyroid pill for Mochi, meds, 5 min, high, daily, 09:00
-  Task: Clean cage for Luna, grooming, 30 min, medium, weekly, flexible
+  Task: Cage cleaning for Luna, grooming, 30 min, medium, weekly, flexible
+
+Add these to the schedule? [y/n]: y
+
+Daily plan (60 minutes available, starting 08:00):
+  08:00 - Cage cleaning for Luna (30 min): medium priority
+  09:00 - Thyroid pill for Mochi (5 min): high priority, at its preferred time
 ```
 
-**2. Time conflict caught and fixed on retry** (Biscuit already has Breakfast at 08:00 for 10 min)
+**2. Time conflict caught and fixed on retry.** Both tasks were asked for at 8am. The guardrail rejected the overlap, and the LLM moved the medication to 08:30, right after the walk.
 
 ```
+$ python demo.py "Biscuit is my 4 year old dog. Walk him for 30 minutes at 8am, and he gets his joint medication at 8am too."
 Input:
-  Biscuit needs his joint medication at 8am.
+  Biscuit is my 4 year old dog. Walk him for 30 minutes at 8am, and he gets his joint medication at 8am too.
 
-AI output after the guardrail:
-  Task: Joint medication for Biscuit, meds, 5 min, high, daily, 08:10
-  Fixed 'Joint medication' for Biscuit after one retry. First problem: Time conflict: Joint medication (Biscuit) at 08:00 overlaps Breakfast (Biscuit) at 08:00
+AI draft after the guardrail:
+  New pet: Biscuit (dog, age 4)
+  Task: Walk for Biscuit, walk, 30 min, medium, daily, 08:00
+  Task: Joint medication for Biscuit, meds, 5 min, high, daily, 08:30
+  Fixed 'Joint medication' for Biscuit after one retry. First problem: Time conflict: Joint medication (Biscuit) at 08:00 overlaps Walk (Biscuit) at 08:00
+
+Add these to the schedule? [y/n]: y
+
+Daily plan (60 minutes available, starting 08:00):
+  08:00 - Walk for Biscuit (30 min): medium priority, at its preferred time
+  08:30 - Joint medication for Biscuit (5 min): high priority, at its preferred time
 ```
 
-**3. Impossible request caught by the guardrail**
+**3. Impossible request caught, then limited by the time budget.** The guardrail rejected the 360-minute hike, and the LLM cut it to the 240-minute limit and dropped the invalid 25:00 time. With 90 minutes available, the Scheduler then skipped the hike and explained why.
 
 ```
+$ python demo.py "Feed Biscuit, my 4 year old dog, breakfast at 7am and take him on a 6 hour hike at 25:00." --minutes 90
 Input:
-  Take Biscuit on a 6 hour hike at 25:00.
+  Feed Biscuit, my 4 year old dog, breakfast at 7am and take him on a 6 hour hike at 25:00.
 
-AI output after the guardrail:
+AI draft after the guardrail:
+  New pet: Biscuit (dog, age 4)
+  Task: Feed breakfast for Biscuit, feeding, 15 min, high, daily, 07:00
   Task: Hike for Biscuit, walk, 240 min, medium, daily, flexible
   Fixed 'Hike' for Biscuit after one retry. First problem: duration_minutes must be 1 to 240, got 360
+
+Add these to the schedule? [y/n]: y
+
+Daily plan (90 minutes available, starting 08:00):
+  07:00 - Feed breakfast for Biscuit (15 min): high priority, at its preferred time
+  Skipped Hike for Biscuit (240 min): only 75 min left
 ```
 
-More examples, including a dropped task, a prompt-injection attempt and the matching log lines, are in [docs/guardrail_examples.md](docs/guardrail_examples.md).
+Evaluation results for 7 fixed cases are in [docs/eval_results.md](docs/eval_results.md). More guardrail examples, including a dropped task, a prompt-injection attempt and the matching log lines, are in [docs/guardrail_examples.md](docs/guardrail_examples.md).
 
 ## Design decisions
 
@@ -135,6 +161,10 @@ tests\test_pawpal.py .................................................   [100%]
 **Live evaluation: 6 of 7 cases and 18 of 19 checks passed.**
 
 ```
+$ python evaluate.py --save
+...
+## Summary
+
 - Cases passed: 6/7
 - Checks passed: 18/19
 - Cases with an API error: 0
@@ -169,6 +199,12 @@ The LLM was the easiest part to add and the hardest part to trust. Most of the w
 
 The full reflection on AI collaboration, limitations and ethics is in [model_card.md](model_card.md).
 
+## Portfolio
+
+**Code:** https://github.com/lcohen23/applied-ai-system-project
+
+**What this project says about me as an AI engineer:** I treat an LLM as a component to be checked, not an answer to be trusted. In this project, I kept the model's job small and surrounded it with tested code, precise feedback when it's wrong, and a person who approves the result. I measure it honestly: the evaluation keeps a case I know fails, because hiding it would make the system look better than it is. I work in small, reviewable steps, and I use AI assistants to move faster while keeping the design decisions and the final review my own.
+
 ## Project structure
 
 ```
@@ -176,6 +212,7 @@ app.py                  Streamlit app (AI entry, review step, manual entry, sche
 ai_parser.py            Gemini client, prompts, guardrail, retry/drop loop, logging
 pawpal_system.py        Original Module 2 classes: Owner, Pet, Task, Scheduler
 evaluate.py             Live evaluation with a pass/fail summary
+demo.py                 End-to-end command-line run: describe, approve, schedule
 main.py                 Original Module 2 terminal demo
 tests/                  test_pawpal.py (original 49) and test_ai_parser.py (30, offline)
 docs/                   eval_results.md, guardrail_examples.md, requirements.md

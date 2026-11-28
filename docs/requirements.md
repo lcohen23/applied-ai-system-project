@@ -2,7 +2,7 @@
 
 Each project requirement, with a testable acceptance criterion, the evidence that checks it, and its status. The criteria were agreed step by step during the build and written down here at the end. Status was checked against the repo on 2026-11-28.
 
-**Status:** 37 Pass, 2 Caveat, 2 Open (41 requirements)
+**Status:** 44 Pass, 2 Caveat, 3 Open (49 requirements)
 
 - **Pass:** the criterion is met and the evidence shows it.
 - **Caveat:** met, with a known limit.
@@ -35,7 +35,7 @@ Each project requirement, with a testable acceptance criterion, the evidence tha
 | Title and summary | What it does and why it matters | README title and opening paragraphs | Pass |
 | Architecture overview | The diagram is explained in a short walkthrough | README **Architecture overview**, 6 steps | Pass |
 | Setup instructions | Someone can install and run it without guessing | README **Setup** and **Running it** | Pass |
-| 2–3 sample interactions | Real inputs and outputs in fenced code blocks | README **Sample interactions**: 3 from `evaluate.py` | Pass |
+| 2–3 sample interactions | Real inputs and outputs in fenced code blocks | README **Sample interactions**: 3 end-to-end `demo.py` runs | Pass |
 | Design decisions | Each choice is listed with its trade-off | README **Design decisions**: 9 items | Pass |
 | Testing summary | What worked, what didn't, what I learned | README **Testing summary** | Pass |
 | Brief reflection | A short note on what the project taught me | README **Reflection** | Pass |
@@ -71,6 +71,19 @@ Each project requirement, with a testable acceptance criterion, the evidence tha
 | Manual entry works without a key | The app runs and plans with no `GEMINI_API_KEY` | Headless run without a key (see Functionality) | Pass |
 | Module 2 work left intact | `reflection.md`, `pawpal_system.py`, `test_pawpal.py` and `main.py` are unchanged | `git diff 3f9465b HEAD` on those files is empty | Pass |
 
+## Presentation and portfolio
+
+| Requirement | Acceptance criterion | Evidence | Status |
+|---|---|---|---|
+| 5–7 minute presentation | The system, a demo and what I learned are presented | Given live, outside the repo | Open |
+| Portfolio artifact: GitHub link | The README links to the public repo | README **Portfolio** | Pass |
+| Portfolio artifact: reflection paragraph | A short paragraph on what the project says about me as an AI engineer | README **Portfolio** | Pass |
+| README evidence: sample command executions | Commands are shown with their real output | README blocks for `python demo.py`, `python -m pytest` and `python evaluate.py --save` | Pass |
+| README evidence: end-to-end run with 2–3 inputs | Each run goes from a description to a daily plan | README **Sample interactions**: 3 `demo.py` runs | Pass |
+| README evidence: AI feature behavior | The agentic fix step is visible in the output | Runs 2 and 3 show "Fixed ... after one retry" | Pass |
+| README evidence: reliability and guardrail results | Test, evaluation and guardrail outcomes are shown | README **Testing summary**; [eval_results.md](eval_results.md); [guardrail_examples.md](guardrail_examples.md) | Pass |
+| README evidence: clear outputs for each case | Every input has its output directly below it | README **Sample interactions** | Pass |
+
 ## Submission
 
 | Requirement | Acceptance criterion | Evidence | Status |
@@ -80,6 +93,6 @@ Each project requirement, with a testable acceptance criterion, the evidence tha
 | Required files present | Code, README, model card and the Mermaid diagram in `diagrams/` | All are tracked by git | Pass |
 | Execution evidence as text, not screenshots | Command output and logs in markdown or `.txt` | `docs/eval_results.md`, `docs/guardrail_examples.md`, README output blocks | Pass |
 | Multiple meaningful commits | One commit per step | 11 commits since the Module 2 submission, 25 in total | Pass |
-| Demo evidence in the README | 2–3 inputs and outputs in fenced code blocks | README **Sample interactions** | Pass |
+| Demo evidence in the README | 2–3 inputs and outputs in fenced code blocks | README **Sample interactions**: 3 `demo.py` transcripts | Pass |
 | Loom walkthrough (optional) | A link in the README | None | Open (optional) |
-| Final changes pushed before the deadline | This file and the README link are committed and pushed | Waiting on the final commit | Open |
+| Final changes pushed before the deadline | All work is committed and pushed | Done when the final commit is pushed | Open |
