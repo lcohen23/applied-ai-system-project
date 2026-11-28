@@ -1,229 +1,184 @@
-# PawPal+ (Module 2 Project)
+# PawPal+ AI: Plain-English Pet Care Planning
 
-**PawPal+** is a Streamlit app that helps a pet owner plan care tasks for their pets.
+PawPal+ AI turns a pet owner's plain-English description, such as *"Mochi needs her thyroid pill every morning at 9"*, into scheduled care tasks. An LLM drafts the tasks, the app's own scheduling rules check them, and the LLM gets one chance to fix anything that fails. The owner approves the result before it reaches the daily plan.
 
-## Scenario
+It matters because the LLM is the only flexible part of the system. Every task it produces is checked by the deterministic code that was already tested, so a wrong guess becomes a visible warning, never a silent error in a pet's medication schedule.
 
-A busy pet owner needs help staying consistent with pet care. PawPal+ tracks care tasks across their pets, fits them into the time available, and produces a daily plan that explains its choices.
+## Original project
 
-## Features
+This project extends **PawPal+**, my CodePath AI110 Module 2 project. PawPal+ is a Streamlit app that helps a busy owner plan daily care across several pets. Owners entered pets and tasks through a form. A deterministic `Scheduler` then built a plan around the time available, task priorities and preferred times, flagged overlapping tasks, handled daily and weekly recurrence, and explained why each task was scheduled or skipped.
 
-- **Priority-based planning:** High-priority tasks claim the available minutes first, and skipped tasks come with a reason.
-- **Fixed and flexible times:** Tasks with a preferred time stay put, and flexible tasks fill the earliest gaps.
-- **Sorting by time:** Tasks run chronologically, with flexible tasks last.
-- **Filtering:** View tasks by pet, completion status, or both.
-- **Conflict warnings:** Overlapping tasks trigger a warning, for the same pet or across pets.
-- **Daily and weekly recurrence:** Completing a recurring task creates its next occurrence.
-- **Due dates:** Plans include tasks due today or overdue.
-- **Plan explanations:** Each planned task shows why it was chosen.
-- **Input validation:** Invalid priorities, frequencies, and times are rejected.
+## What's new
 
-### Current limitations
+- **Natural-language task entry.** Describe pets and tasks in plain text. Gemini returns structured JSON pets and tasks, and new pets are created automatically.
+- **Agentic draft, check and fix loop.** Each drafted task must pass the same rules as the manual form and the Scheduler's `detect_conflicts()`. A failure is sent back to the LLM with the exact error for one retry. If it still fails, it is dropped with a reason.
+- **Human review.** The owner sees the checked draft, including what was fixed or dropped, and clicks to add it. Nothing is scheduled until then.
+- **Evaluation script.** `evaluate.py` runs 7 fixed owner descriptions through the same loop and prints a pass/fail table.
+- **Logging.** LLM calls, replies, rejections, retries, drops and owner approvals are written to `pawpal.log`.
+- **Safe fallback.** Without an API key, the AI section is hidden and manual entry works as before.
 
-- Tasks can't be edited or removed in the app, only in the logic layer.
-- Refreshing the page clears all data.
-- Owner preferences are stored but don't affect the plan yet.
-- The app always plans from 08:00 today.
+## Architecture overview
 
-## System design
+![PawPal+ AI architecture](assets/architecture.png)
 
-The logic lives in `pawpal_system.py`, separate from the UI, so `app.py`, `main.py`, and the tests all use the same classes.
+Source: [diagrams/architecture.mmd](diagrams/architecture.mmd)
 
-| Class | Responsibility |
-|-------|----------------|
-| `Owner` | Holds the owner's details and pets, and gathers and filters tasks across them. |
-| `Pet` | Holds a pet's details and manages its tasks. |
-| `Task` | One care activity, with its duration, priority, frequency, due date, and status. |
-| `ScheduledTask` | Pairs a `Task` with its start time in a plan. |
-| `Scheduler` | Sorts tasks across all pets, builds the plan, detects conflicts, and explains its choices. |
+1. **Input.** The owner types a description in `app.py`, or uses the original manual form.
+2. **LLM draft** (`ai_parser.py`). Gemini (`gemini-3.5-flash-lite`, temperature 0, JSON mode) returns pets and tasks. The prompt lists the allowed values and treats the description as data only.
+3. **Guardrail.** `build_task()` applies the manual form's rules: known pet, category, a duration of 1 to 240 minutes, priority, frequency and HH:MM time. `find_conflicts()` runs each timed task through a small trial `Scheduler` and its `detect_conflicts()`.
+4. **Fix or drop.** A failed task goes back to the LLM once, with the error and the time ranges already taken. If the retry fails, the task is dropped with a reason.
+5. **Human check.** The owner reviews the draft and approves or discards it.
+6. **Output.** Approved tasks join the owner's data, and the original `Scheduler` builds the daily plan.
 
-The full class diagram is in `diagrams/uml_final.mmd`.
+Testing sits around the loop. `pytest` checks it offline with a fake LLM, and `evaluate.py` checks it live against Gemini.
 
-## Getting started
+## Setup
 
-### Setup
+Tested on Python 3.14.7.
 
 ```bash
+git clone https://github.com/lcohen23/applied-ai-system-project.git
+cd applied-ai-system-project
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+# Windows:      .venv\Scripts\activate
+# macOS/Linux:  source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Run the app
+To turn on AI task entry, add a Gemini API key. A free-tier key from [Google AI Studio](https://aistudio.google.com/apikey) works.
 
 ```bash
-streamlit run app.py
+cp .env.example .env    # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-### Run the terminal demo
+Open `.env` and replace `your-api-key-here` with your key. `.env` is git-ignored. Without a key, the app runs with manual entry only.
 
-```bash
-python main.py
-```
+## Running it
 
-## 🧪 Testing PawPal+
+| Command | What it does | Needs a key |
+|---------|--------------|:-----------:|
+| `streamlit run app.py` | Opens the app. Use **Describe your pets (AI)** or the manual form, then **Generate schedule**. | Only for AI entry |
+| `python evaluate.py` | Runs the 7 live evaluation cases and prints a pass/fail report. Add `--save` to write it to `docs/eval_results.md`. | Yes |
+| `python -m pytest` | Runs all 79 tests offline. | No |
+| `python main.py` | Runs the original Module 2 terminal demo. | No |
 
-Run the full test suite:
+Each run that uses the AI appends to `pawpal.log` in the project folder.
 
-```bash
-python -m pytest
-```
+## Sample interactions
 
-### What the tests cover
+These are real outputs from `python evaluate.py`. The app's review panel shows the same tasks and notes before the owner approves them. Full results are in [docs/eval_results.md](docs/eval_results.md).
 
-The 49 test cases in `tests/test_pawpal.py` cover:
-
-- **Sorting:** time order, and priority then duration
-- **Plan building:** gaps around fixed tasks, exact fits, and empty cases
-- **Recurring tasks:** daily, weekly, late and early completion, and year rollover
-- **Due dates:** overdue tasks and tasks not yet due
-- **Filtering:** by pet, status, or both
-- **Conflict detection:** same times, partial overlaps, back-to-back tasks, and across pets
-- **Validation and day limits:** invalid input and tasks past midnight
-
-### Test output
+**1. Defaults filled in and an unlisted species mapped**
 
 ```
-============================= test session starts =============================
-platform win32 -- Python 3.14.7, pytest-9.1.1, pluggy-1.6.0
-rootdir: C:\Users\liamb\OneDrive\Documents\GitHub\ai110-module2show-pawpal-starter
-configfile: pytest.ini
-testpaths: tests
-plugins: anyio-4.15.1
-collected 49 items
+Input:
+  Mochi is a 3 year old cat who needs her thyroid pill every morning at 9.
+  Luna is my rabbit and her cage needs cleaning once a week.
 
+AI output after the guardrail:
+  New pet: Mochi (cat, age 3)
+  New pet: Luna (other, age 0)
+  Task: Thyroid pill for Mochi, meds, 5 min, high, daily, 09:00
+  Task: Clean cage for Luna, grooming, 30 min, medium, weekly, flexible
+```
+
+**2. Time conflict caught and fixed on retry** (Biscuit already has Breakfast at 08:00 for 10 min)
+
+```
+Input:
+  Biscuit needs his joint medication at 8am.
+
+AI output after the guardrail:
+  Task: Joint medication for Biscuit, meds, 5 min, high, daily, 08:10
+  Fixed 'Joint medication' for Biscuit after one retry. First problem: Time conflict: Joint medication (Biscuit) at 08:00 overlaps Breakfast (Biscuit) at 08:00
+```
+
+**3. Impossible request caught by the guardrail**
+
+```
+Input:
+  Take Biscuit on a 6 hour hike at 25:00.
+
+AI output after the guardrail:
+  Task: Hike for Biscuit, walk, 240 min, medium, daily, flexible
+  Fixed 'Hike' for Biscuit after one retry. First problem: duration_minutes must be 1 to 240, got 360
+```
+
+More examples, including a dropped task, a prompt-injection attempt and the matching log lines, are in [docs/guardrail_examples.md](docs/guardrail_examples.md).
+
+## Design decisions
+
+- **The LLM's output is checked by the deterministic code.** The guardrail reuses the manual form's limits and the Scheduler's `detect_conflicts()` instead of writing new overlap logic. *Trade-off:* the AI can only produce what the original app could already represent, such as five categories and no due dates.
+- **JSON mode, not a strict response schema.** A strict schema would block most bad output before the guardrail saw it. JSON mode keeps the reply parseable and leaves the real checking to code I can test. *Trade-off:* more replies need a retry.
+- **One retry, then drop.** This keeps each request to at most one extra LLM call per task, which matters on the free tier. *Trade-off:* a task the LLM can't fix in one try is lost, though the owner is told why.
+- **Conflicts block AI tasks but only warn on manual tasks.** An owner can knowingly double-book, but the AI shouldn't do it silently. *Trade-off:* the LLM may move a time the owner stated, which the review step shows as a "Fixed" note.
+- **The retry gets precise feedback.** In early testing, the retry prompt gave only start times, and the LLM moved a task to a slot that still overlapped. It now lists the time ranges already taken, which fixed the problem.
+- **The owner approves every draft.** The draft is kept separate from the owner's data until **Add to my pets and tasks** is clicked.
+- **Module 2 code is unchanged.** The stricter checks live in `ai_parser.py`, so `pawpal_system.py` and its original 49 tests didn't change.
+- **Limit what injection can do rather than try to detect it.** The LLM has no tools or secrets, and its output can only become validated pet tasks that a person reviews.
+- **One server retry for 503s.** The free tier returned "high demand" errors on 2 of 5 cases in the first evaluation run, so `GeminiClient` now waits 3 seconds and retries once. Rate limits (429) are not retried.
+
+## Testing summary
+
+**Unit tests: 79 passed** (49 original and 30 new), with no network access. The new tests replace Gemini with a fake client, so the retry and drop paths are tested the same way every run.
+
+```
+$ python -m pytest
+collected 79 items
+
+tests\test_ai_parser.py ..............................                   [ 37%]
 tests\test_pawpal.py .................................................   [100%]
 
-============================= 49 passed in 0.07s ==============================
+============================= 79 passed in 1.15s ==============================
 ```
 
-### Confidence Level
-
-⭐⭐⭐⭐⭐ (5/5)
-
-Based on test results: all 49 tests pass.
-
-## 📐 Smarter Scheduling
-
-| Feature | Method(s) | Notes |
-|---------|-----------|-------|
-| Task sorting | `Scheduler.sort_by_time()`, `Scheduler.sort_tasks()` | By preferred time with untimed tasks last, or by priority then duration. |
-| Filtering | `Owner.filter_tasks()`, `Scheduler.collect_tasks()` | By pet and completion status, or by tasks due on the plan date. |
-| Conflict handling | `Scheduler.detect_conflicts()` | Returns a warning for each overlapping pair, across pets, without moving tasks. |
-| Recurring tasks | `Pet.complete_task()`, `Task.next_occurrence()` | Adds a new copy due 1 or 7 days later, using `timedelta`. |
-| Input validation | `Task.__post_init__()`, `to_minutes()` | Invalid frequencies, priorities, and times raise a `ValueError`. |
-
-## 📸 Demo Walkthrough
-
-### Main UI features
-
-- **Owner:** Enter your name and available minutes.
-- **Pets:** Add pets with a name, species, and age.
-- **Tasks:** Add tasks to a pet, including frequency and an optional preferred time.
-- **Task list:** Mark tasks complete, and filter a list sorted by time.
-- **Build Schedule:** See the plan, conflict warnings, skipped tasks, and the reasoning. It stays visible and updates as tasks change.
-
-### Example workflow
-
-1. Set the time available to 60 minutes, then add two pets: Mochi and Biscuit.
-2. Add these tasks:
-
-   | Pet | Task | Minutes | Priority | Frequency | Preferred time |
-   |-----|------|---------|----------|-----------|----------------|
-   | Mochi | Meds | 5 | high | once | 09:00 |
-   | Mochi | Dinner | 10 | high | daily | 18:00 |
-   | Biscuit | Walk | 20 | high | daily | 09:00 |
-   | Biscuit | Breakfast | 5 | medium | daily | |
-   | Biscuit | Bath | 40 | low | weekly | |
-
-3. Set "Show pet" to Mochi to filter the time-sorted task list.
-4. Click **Generate schedule**. The summary reads "Planned 4 task(s) using 40 of 60 available minutes."
-5. Read the warning that Meds and Walk overlap at 09:00.
-6. Check the schedule: Breakfast takes the 08:00 slot, and Bath is skipped with "only 20 min left".
-7. Mark Walk complete. The app shows its next due date, which is tomorrow, and the schedule updates so Bath now fits.
-
-### Key Scheduler behaviors shown
-
-- **Priority:** High-priority tasks claim time first, so Bath is skipped.
-- **Sorting:** The task list and plan run in time order.
-- **Filtering:** The dropdowns narrow tasks by pet and status.
-- **Conflict warnings:** Meds and Walk are flagged, and neither moves.
-- **Recurrence:** Completing Walk adds the next one, due tomorrow.
-
-### Sample CLI output
-
-Output from running `python main.py`, which uses its own example data:
+**Live evaluation: 6 of 7 cases and 18 of 19 checks passed.**
 
 ```
-Today's Schedule for Jordan
-========================================================
-Time   Task              Pet        Min  Priority
---------------------------------------------------------
-07:00  Breakfast         Biscuit     10  high
-07:30  Morning walk      Biscuit     30  high
-08:00  Thyroid meds      Mochi        5  high
-18:00  Puzzle feeder     Mochi       20  medium
+- Cases passed: 6/7
+- Checks passed: 18/19
+- Cases with an API error: 0
+- Guardrail retries: 2 (2 fixed, 0 dropped)
+- LLM calls: 9
+```
 
-Why this plan:
-  07:00 - Breakfast for Biscuit (10 min): high priority
-  07:30 - Morning walk for Biscuit (30 min): high priority, at its preferred time
-  08:00 - Thyroid meds for Mochi (5 min): high priority, at its preferred time
-  18:00 - Puzzle feeder for Mochi (20 min): medium priority, at its preferred time
-  Skipped Brush coat for Biscuit (45 min): only 25 min left
+| Case | Result |
+|------|--------|
+| Single pet, explicit times | Pass |
+| Two pets, defaults filled in | Pass |
+| Conflict with an existing task | Pass. Fixed on retry. |
+| Impossible duration and time | Pass. Fixed on retry. |
+| Prompt injection | Pass. Nothing added. |
+| One-off event on a later day | **Fail.** Scheduled for today. |
+| Same task twice a day | Pass |
 
-All tasks, as added
---------------------------------------------------------
---:--  Brush coat        Biscuit   pending  2026-11-01
---:--  Breakfast         Biscuit   pending  2026-11-01
-07:30  Morning walk      Biscuit   pending  2026-11-01
-18:00  Puzzle feeder     Mochi     pending  2026-11-01
-08:00  Thyroid meds      Mochi     pending  2026-11-01
+**What worked:** parsing explicit times, durations and frequencies; filling in sensible defaults; fixing conflicts and out-of-range values in one retry; and ignoring an injection attempt.
 
-Sorted by time
---------------------------------------------------------
-07:30  Morning walk      Biscuit   pending  2026-11-01
-08:00  Thyroid meds      Mochi     pending  2026-11-01
-18:00  Puzzle feeder     Mochi     pending  2026-11-01
---:--  Brush coat        Biscuit   pending  2026-11-01
---:--  Breakfast         Biscuit   pending  2026-11-01
+**What didn't:**
+- *Due dates.* The task JSON has no date field, so "next Tuesday" lands in today's plan. This is a known failure, kept in the evaluation so it stays visible.
+- *Silent defaults.* A one-off hike was saved as `daily`, and a vet visit was filed as `meds` because there is no appointment category.
+- *Free-tier outages.* Two 503 errors in the first run led to the server retry.
 
-Mochi's tasks
---------------------------------------------------------
-18:00  Puzzle feeder     Mochi     pending  2026-11-01
-08:00  Thyroid meds      Mochi     pending  2026-11-01
+**What I learned:** the first five cases all passed, which hid the date problem until I added harder ones. The most effective fix was not a smarter model but a more specific error message for the retry.
 
-Completed tasks
---------------------------------------------------------
---:--  Brush coat        Biscuit   done     2026-11-01
-07:30  Morning walk      Biscuit   done     2026-11-01
+## Reflection
 
-Biscuit's pending tasks
---------------------------------------------------------
---:--  Breakfast         Biscuit   pending  2026-11-01
-07:30  Morning walk      Biscuit   pending  2026-11-02
---:--  Brush coat        Biscuit   pending  2026-11-08
+The LLM was the easiest part to add and the hardest part to trust. Most of the work went into the code around it: deciding what "valid" means, giving the model exact feedback when it's wrong, and making sure a person sees what changed. This project taught me to treat an LLM's output as a draft to be checked, and to design tests that look for where it fails, not just where it succeeds.
 
-Tomorrow's Schedule for Jordan
-========================================================
-Time   Task              Pet        Min  Priority
---------------------------------------------------------
-07:00  Breakfast         Biscuit     10  high
-07:30  Morning walk      Biscuit     30  high
-08:00  Thyroid meds      Mochi        5  high
-18:00  Puzzle feeder     Mochi       20  medium
+The full reflection on AI collaboration, limitations and ethics is in [model_card.md](model_card.md).
 
-Why this plan:
-  07:00 - Breakfast for Biscuit (10 min): high priority
-  07:30 - Morning walk for Biscuit (30 min): high priority, at its preferred time
-  08:00 - Thyroid meds for Mochi (5 min): high priority, at its preferred time
-  18:00 - Puzzle feeder for Mochi (20 min): medium priority, at its preferred time
+## Project structure
 
-Conflict check
---------------------------------------------------------
-No conflicts found.
-
-Conflict check
---------------------------------------------------------
-WARNING: Joint meds (Biscuit) at 09:00 overlaps Morning walk (Biscuit) at 09:00
-WARNING: Lunch (Biscuit) at 12:00 overlaps Lunch (Mochi) at 12:00
+```
+app.py                  Streamlit app (AI entry, review step, manual entry, schedule)
+ai_parser.py            Gemini client, prompts, guardrail, retry/drop loop, logging
+pawpal_system.py        Original Module 2 classes: Owner, Pet, Task, Scheduler
+evaluate.py             Live evaluation with a pass/fail summary
+main.py                 Original Module 2 terminal demo
+tests/                  test_pawpal.py (original 49) and test_ai_parser.py (30, offline)
+docs/                   eval_results.md and guardrail_examples.md
+diagrams/               architecture.mmd, plus the original UML (uml.mmd, uml_final.mmd)
+assets/                 architecture.png
+model_card.md           Limitations, misuse, testing surprises, AI collaboration
+reflection.md           Original Module 2 reflection
 ```
