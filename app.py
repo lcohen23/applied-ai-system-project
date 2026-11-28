@@ -1,6 +1,28 @@
-import streamlit as st
+from pathlib import Path
 
+import streamlit as st
+from dotenv import load_dotenv
+
+from ai_parser import (
+    MAX_DESCRIPTION,
+    LLMError,
+    add_to_owner,
+    logger,
+    setup_logging,
+    tasks_from_description,
+    try_create_client,
+)
 from pawpal_system import Owner, Pet, Scheduler, Task
+
+load_dotenv(Path(__file__).with_name(".env"))
+setup_logging()
+
+
+@st.cache_resource
+def get_ai_client():
+    """Create the Gemini client once, or return None when no API key is set."""
+    return try_create_client()
+
 
 st.set_page_config(page_title="PawPal+", page_icon="🐾", layout="centered")
 
@@ -8,8 +30,9 @@ st.title("🐾 PawPal+")
 
 st.markdown(
     """
-**PawPal+** is a pet care planning assistant. Add your pets and their care tasks, and it
-builds a daily plan around your available time, task priorities, and preferred times.
+**PawPal+** is a pet care planning assistant. Describe your pets in plain English and AI
+drafts their care tasks, or add them by hand. It builds a daily plan around your available
+time, task priorities, and preferred times.
 """
 )
 
@@ -27,6 +50,80 @@ if "owner" not in st.session_state:
 owner = st.session_state.owner
 owner.name = owner_name
 owner.available_minutes = int(available_minutes)
+
+st.markdown("### Describe your pets (AI)")
+
+ai_client = get_ai_client()
+if ai_client is None:
+    st.info(
+        "AI task entry is off because GEMINI_API_KEY isn't set. Add it to a .env file "
+        "and restart the app, or add pets and tasks by hand below."
+    )
+else:
+    description = st.text_area(
+        "Describe your pets and their care tasks",
+        placeholder=(
+            "Mochi is my 3 year old cat and needs thyroid meds at 8am. Walk Biscuit "
+            "for 30 minutes every morning, and give him a bath once a week."
+        ),
+        max_chars=MAX_DESCRIPTION,
+    )
+    if st.button("Draft tasks with AI"):
+        with st.spinner("Drafting and checking tasks..."):
+            try:
+                st.session_state.draft = tasks_from_description(ai_client, owner, description)
+            except (ValueError, LLMError) as error:
+                st.session_state.draft = None
+                st.error(str(error))
+
+    if "ai_added" in st.session_state:
+        st.success(st.session_state.pop("ai_added"))
+
+    # The owner reviews the checked draft before anything reaches the schedule.
+    draft = st.session_state.get("draft")
+    if draft is not None:
+        st.write("**Review the AI draft.** Every task below passed the scheduler's checks.")
+        if draft.pets:
+            st.write(
+                "New pets: "
+                + ", ".join(f"{pet.name} ({pet.species}, age {pet.age})" for pet in draft.pets)
+            )
+        if draft.tasks:
+            st.table(
+                [
+                    {
+                        "pet": task.pet_name,
+                        "title": task.title,
+                        "category": task.category,
+                        "minutes": task.duration_minutes,
+                        "priority": task.priority,
+                        "frequency": task.frequency,
+                        "time": task.preferred_time or "flexible",
+                    }
+                    for task in draft.tasks
+                ]
+            )
+        for message in draft.fixed:
+            st.info(message)
+        for message in draft.dropped:
+            st.warning(message)
+        if not draft.pets and not draft.tasks:
+            st.warning("The AI didn't find any new pets or tasks in that description.")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            if (draft.pets or draft.tasks) and st.button("Add to my pets and tasks"):
+                add_to_owner(owner, draft)
+                st.session_state.draft = None
+                st.session_state.ai_added = (
+                    f"Added {len(draft.pets)} pet(s) and {len(draft.tasks)} task(s)."
+                )
+                st.rerun()
+        with col2:
+            if st.button("Discard draft"):
+                logger.info("Owner discarded the draft")
+                st.session_state.draft = None
+                st.rerun()
 
 st.markdown("### Pets")
 

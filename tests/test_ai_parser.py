@@ -124,6 +124,8 @@ def test_conflict_with_existing_task_is_retried_at_a_new_time():
     result = tasks_from_description(client, owner, "Walk Biscuit at 9")
     assert result.tasks[0].preferred_time == "09:10"
     assert "Time conflict: Meds (Biscuit) at 09:00 overlaps Walk" in client.prompts[1]
+    # The retry prompt gives end times, so the LLM can pick a slot that truly fits.
+    assert "taken times (start-end): 09:00-09:10 Meds (Biscuit)" in client.prompts[1]
 
 
 def test_conflict_between_two_drafted_tasks_retries_the_second():
