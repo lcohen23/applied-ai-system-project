@@ -1,0 +1,25 @@
+%% PawPal+ applied AI system: data flow (draft, written before implementation)
+flowchart TD
+    owner([Pet owner]) -->|plain-text description| app[Streamlit app<br/>app.py]
+    owner -->|manual form entry| app
+
+    app -->|description| llm["LLM parser<br/>Gemini, temperature 0"]
+    llm -->|JSON tasks| guard{"Guardrail<br/>Task validation +<br/>detect_conflicts()"}
+
+    guard -->|valid| sched[Scheduler<br/>pawpal_system.py]
+    guard -->|"invalid, 1st failure:<br/>error message"| llm
+    guard -->|"invalid after retry"| drop[Drop task<br/>show warning]
+
+    app -->|manual tasks| sched
+    sched -->|daily plan + explanation| app
+    app -->|plan, warnings| owner
+
+    eval[Evaluation script<br/>predefined descriptions] -->|description| llm
+    guard -->|final tasks| eval
+    eval --> summary[Pass/fail summary]
+
+    tests[pytest suite] -.->|checks| sched
+
+    llm -.-> log[(Log file)]
+    guard -.-> log
+    drop -.-> log
