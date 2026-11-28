@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from pawpal_system import (
 # Same model as DocuBot; available on the Gemini free tier.
 GEMINI_MODEL_NAME = "gemini-3.5-flash-lite"
 LOG_FILE = Path(__file__).with_name("pawpal.log")
+SERVER_RETRY_SECONDS = 3
 
 # These match the choices and limits of the app's manual entry form.
 SPECIES = ["dog", "cat", "other"]
@@ -62,16 +64,31 @@ class GeminiClient:
         self.client = genai.Client(api_key=api_key)
         self.model = model
 
+    def send(self, prompt: str) -> str:
+        """Make one Gemini request at temperature 0 and return the JSON text reply."""
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0, response_mime_type="application/json"
+            ),
+        )
+        return response.text or ""
+
     def generate(self, prompt: str) -> str:
-        """Send a prompt at temperature 0 and return the JSON text reply."""
+        """Send a prompt, retrying once on a server error, and raise LLMError on failure."""
         try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0, response_mime_type="application/json"
-                ),
-            )
+            try:
+                return self.send(prompt)
+            except errors.ServerError as error:
+                # The free tier often returns 503 under load, so wait and try once more.
+                logger.warning(
+                    "Gemini server error %s, retrying in %d s",
+                    error.code,
+                    SERVER_RETRY_SECONDS,
+                )
+                time.sleep(SERVER_RETRY_SECONDS)
+                return self.send(prompt)
         except errors.APIError as error:
             if error.code == 429:
                 message = "Gemini rate limit reached. Wait a minute and try again."
@@ -80,7 +97,6 @@ class GeminiClient:
             raise LLMError(message) from error
         except Exception as error:
             raise LLMError(f"Could not reach Gemini: {error}") from error
-        return response.text or ""
 
 
 def try_create_client() -> GeminiClient | None:

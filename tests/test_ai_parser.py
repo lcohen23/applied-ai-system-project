@@ -3,6 +3,7 @@ import logging
 from datetime import date
 
 import pytest
+from google.genai import errors
 
 import ai_parser
 from ai_parser import (
@@ -222,3 +223,42 @@ def test_guardrail_logs_rejections_retries_and_drops(caplog):
 def test_missing_api_key_disables_ai_entry(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert ai_parser.try_create_client() is None
+
+
+def api_error(kind, code):
+    return kind(code, {"error": {"code": code, "message": "busy", "status": "UNAVAILABLE"}})
+
+
+def make_gemini(monkeypatch, *outcomes):
+    """Build a real GeminiClient whose network call returns or raises queued outcomes."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(ai_parser.time, "sleep", lambda seconds: None)
+    client = ai_parser.GeminiClient()
+    queue = list(outcomes)
+
+    def send(prompt):
+        outcome = queue.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    client.send = send
+    return client
+
+
+def test_server_error_is_retried_once(monkeypatch):
+    client = make_gemini(monkeypatch, api_error(errors.ServerError, 503), "{}")
+    assert client.generate("hi") == "{}"
+
+
+def test_second_server_error_raises_llm_error(monkeypatch):
+    busy = api_error(errors.ServerError, 503)
+    client = make_gemini(monkeypatch, busy, busy)
+    with pytest.raises(LLMError, match=r"Gemini request failed \(503\)"):
+        client.generate("hi")
+
+
+def test_rate_limit_is_not_retried(monkeypatch):
+    client = make_gemini(monkeypatch, api_error(errors.ClientError, 429), "{}")
+    with pytest.raises(LLMError, match="rate limit"):
+        client.generate("hi")
