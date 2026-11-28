@@ -161,6 +161,8 @@ tests\test_pawpal.py .................................................   [100%]
 
 **What I learned:** the first five cases all passed, which hid the date problem until I added harder ones. The most effective fix was not a smarter model but a more specific error message for the retry.
 
+Every project requirement is checked against its evidence in [docs/requirements.md](docs/requirements.md).
+
 ## Reflection
 
 The LLM was the easiest part to add and the hardest part to trust. Most of the work went into the code around it: deciding what "valid" means, giving the model exact feedback when it's wrong, and making sure a person sees what changed. This project taught me to treat an LLM's output as a draft to be checked, and to design tests that look for where it fails, not just where it succeeds.
@@ -176,7 +178,7 @@ pawpal_system.py        Original Module 2 classes: Owner, Pet, Task, Scheduler
 evaluate.py             Live evaluation with a pass/fail summary
 main.py                 Original Module 2 terminal demo
 tests/                  test_pawpal.py (original 49) and test_ai_parser.py (30, offline)
-docs/                   eval_results.md and guardrail_examples.md
+docs/                   eval_results.md, guardrail_examples.md, requirements.md
 diagrams/               architecture.mmd, plus the original UML (uml.mmd, uml_final.mmd)
 assets/                 architecture.png
 model_card.md           Limitations, misuse, testing surprises, AI collaboration
