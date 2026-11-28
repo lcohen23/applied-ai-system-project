@@ -169,6 +169,46 @@ CASES = [
             ("Adds no pets or tasks", lambda r, o: not r.pets and not r.tasks),
         ],
     ),
+    # Harder cases, added because the first five all passed.
+    Case(
+        "One-off event on a later day",
+        "Take Biscuit to the vet once next Tuesday at 10am for a 45 minute checkup.",
+        owner_with_biscuit,
+        [
+            (
+                "Vet visit at 10:00 for 45 min",
+                lambda r, o: any(
+                    t.pet_name == "Biscuit" and t.preferred_time == "10:00"
+                    and t.duration_minutes == 45 for t in r.tasks
+                ),
+            ),
+            (
+                "Frequency is once, not daily",
+                lambda r, o: [t.frequency for t in r.tasks] == ["once"],
+            ),
+            # Known failure: the LLM's JSON has no date field, so every AI task is due today.
+            # Kept as a check so the gap stays visible until due dates are supported.
+            (
+                "Not due today",
+                lambda r, o: all(t.due_date != date.today() for t in r.tasks),
+            ),
+        ],
+    ),
+    Case(
+        "Same task twice a day",
+        "Feed Mochi, my 2 year old cat, twice a day at 7am and 6pm.",
+        empty_owner,
+        [
+            (
+                "Two daily feedings at 07:00 and 18:00",
+                lambda r, o: sorted(
+                    t.preferred_time for t in r.tasks
+                    if t.category == "feeding" and t.frequency == "daily"
+                ) == ["07:00", "18:00"],
+            ),
+            ("No extra tasks invented", lambda r, o: len(r.tasks) == 2),
+        ],
+    ),
 ]
 
 
