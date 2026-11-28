@@ -1,2 +1,8 @@
 streamlit>=1.30
 pytest>=7.0
+google-genai>=1.0
+python-dotenv>=1.0
+
+# CA bundle that google-genai verifies HTTPS calls against. Pinned past the
+# revoked emSign intermediates so a cached older wheel cannot satisfy this file.
+certifi>=2026.10.19
